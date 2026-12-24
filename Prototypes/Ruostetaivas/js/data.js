@@ -3,7 +3,7 @@
 const f1 = (x) => (x < 10 ? x.toFixed(1) : Math.round(x).toLocaleString('fi-FI')).replace('.', ','), fmt = (x) => Math.round(x).toLocaleString('fi-FI') + ' kr', tn = (x) => f1(x) + ' t';
 const UP = {
   kipina: { tab: 0, n: 'Kipinä K-9', d: 'Plasmaleikkuri. Piirrä viiva mihin tahansa kohtaan runkoa, liekki seuraa perässä.', c: 70, m: 1.62, max: 14, st: 1, v: (l) => 1.15 * Math.pow(1.24, l - 1), u: (x) => f1(x) + ' m/s' },
-  syvyys: { tab: 0, n: 'Syväelektrodi', d: 'Leikkuri puree paksumpaan rakenteeseen yhdellä vedolla.', img: 'kipina', c: 160, m: 1.8, max: 10, st: 1, v: (l) => 1.3 + (l - 1) * .45, u: (x) => f1(x) + ' m syvä' },
+  syvyys: { tab: 0, n: 'Syväelektrodi', d: 'Liekki lävistää aina pintalevyn. Syvempi liekki leikkaa samalla myös sen takana olevat rakenteet.', img: 'kipina', c: 160, m: 1.8, max: 10, st: 1, v: (l) => 1.3 + (l - 1) * .45, u: (x) => f1(x) + ' m syvä' },
   rengas: { tab: 0, n: 'Rengas 12', d: 'Ampuu renkaan, joka polttaa täydellisen ympyrän rungon läpi ja potkaisee palan irti.', c: 2600, m: 1.75, max: 9, v: (l) => 1.5 + (l - 1) * .55, u: (x) => f1(x * 2) + ' m aukko' },
   majakka: { tab: 0, n: 'Nosto-2-majakka', d: 'Merkitse irtonainen kappale, ja nostaja-alus hakee sen vaijereilla.', c: 900, m: 2.05, max: 12, v: (l) => 45 * Math.pow(2.05, l - 1), u: (x) => 'nosto ' + tn(x) },
   halko: { tab: 0, n: 'Halkaisija', d: 'Lyö valoverhon koko rungon poikki. Kierrä-painike vaihtaa suunnan.', c: 14000, m: 1.9, max: 10, v: (l) => 9 + (l - 1) * 5.5, u: (x) => f1(x) + ' m verho' },
