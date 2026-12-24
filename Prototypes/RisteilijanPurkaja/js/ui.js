@@ -54,9 +54,20 @@ const UI = {
 };
 // ---- input ------------------------------------------------------------------------
 const PT = new Map(); let locked = false;
+const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+async function goFull() { // resolves to true only if the browser really went fullscreen
+  if (fsOn()) return true; const d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if (!f) return false;
+  const before = innerWidth * innerHeight; try { await Promise.race([f.call(d, { navigationUI: 'hide' }), new Promise((_, no) => setTimeout(no, 1500))]); } catch { return false; }
+  await new Promise(r => setTimeout(r, 350)); if (!fsOn() || innerWidth * innerHeight < before) return false;
+  try { await screen.orientation.lock(VIEW.w > VIEW.h ? 'landscape' : 'portrait'); } catch { /* orientation stays with the phone */ } resize(); return true;
+}
+async function toggleFull() {
+  if (fsOn()) { try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch { /* already out */ } return; }
+  if (!await goFull()) UI.toast('Tämä sovellus estää koko näytön. Avaa pelin linkki Chromessa, niin yläpalkki katoaa.');
+}
 async function turn() { // real rotation where the browser allows it, otherwise the page turns itself
   VIEW.land = !VIEW.land; try { localStorage.setItem('rp-vaaka', VIEW.land ? '1' : ''); } catch { /* not remembered */ } resize();
-  try { if (VIEW.land) { if (touch && !document.fullscreenElement) await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } else { screen.orientation.unlock(); if (document.fullscreenElement) await document.exitFullscreen(); } } catch { /* refused: the CSS turn stays */ }
+  if (VIEW.land) await goFull(); else if (fsOn()) try { await screen.orientation.lock('portrait'); } catch { /* not lockable */ }
   resize();
 }
 const look = (dx, dy, k) => { pl.yaw -= dx * k; pl.pitch = clamp(pl.pitch - dy * k, -1.5, 1.5); };
@@ -67,7 +78,7 @@ function bindInput() {
   const up = (e) => { const p = PT.get(e.pointerId); if (e.pointerType === 'mouse') { if (e.button === 0) inp.fire = false; if (e.button === 2) inp.alt = false; } if (!p) return; PT.delete(e.pointerId); if (p.t === 'move') { inp.mx = inp.mz = 0; st.hidden = true; st.firstElementChild.style.transform = ''; } p.up?.(); }; addEventListener('pointerup', up); addEventListener('pointercancel', up);
   const hold = (id, dn, upf) => { const b = $(id); b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (UI.open) return; Snd.init(); b.classList.add('dn'); dn(); PT.set(e.pointerId, { t: 'btn', x: VIEW.x(e), y: VIEW.y(e), up: () => { b.classList.remove('dn'); upf?.(); } }); }); };
   hold('fire', () => { inp.fire = true; }, () => { inp.fire = false; }); hold('alt', () => { inp.alt = true; }, () => { inp.alt = false; }); hold('jump', () => { inp.jump = inp.jumpHit = true; }, () => { inp.jump = inp.jumpHit = false; }); hold('grab', () => grab());
-  $('turn').onclick = $('bTurn').onclick = turn; $('bShop').onclick = () => UI.show(); $('mx').onclick = () => UI.close(); $('bHome').onclick = () => { dropHeld(false); respawn(); }; $('bScan').onclick = () => { scanOn = !scanOn; $('bScan').classList.toggle('on', scanOn); ship.solve(); paintScan(); };
+  $('turn').onclick = $('bTurn').onclick = turn; $('bFull').onclick = toggleFull; $('bShop').onclick = () => UI.show(); $('mx').onclick = () => UI.close(); $('bHome').onclick = () => { dropHeld(false); respawn(); }; $('bScan').onclick = () => { scanOn = !scanOn; $('bScan').classList.toggle('on', scanOn); ship.solve(); paintScan(); };
   const lift = (d) => { const L = World.lift; if (UI.call) { L.to = Math.max(0, Math.round((pl.p.y - BASE) / 3)); return; } L.to = clamp(L.to + d, 0, L.max); Snd.clank(3, .15); }; $('lUp').onclick = () => lift(1); $('lDn').onclick = () => lift(-1);
   document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === c; if (!locked) inp.fire = inp.alt = false; }); addEventListener('contextmenu', e => e.preventDefault());
   const K = {}, mv = () => { inp.mx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0); inp.mz = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0); const l = Math.hypot(inp.mx, inp.mz); if (l > 1) { inp.mx /= l; inp.mz /= l; } };
@@ -81,8 +92,8 @@ async function boot() {
   await new Promise(r => setTimeout(r, 30));
   try {
     dpr = Math.min(devicePixelRatio || 1, touch ? 1.6 : 1.75); try { VIEW.land = touch && localStorage.getItem('rp-vaaka') === '1'; } catch { /* default */ } const env = init3d(); IMG = thumbs(renderer, env); resize(); const sv = readSave(); if (sv?.G) { G = Object.assign(fresh(), sv.G); G.st = Object.assign(fresh().st, G.st); } loadShip(G.ship, sv);
-    addEventListener('resize', resize); document.addEventListener('fullscreenchange', resize); $('turn').hidden = $('bTurn').hidden = !touch; bindInput(); requestAnimationFrame(frame); go.disabled = false; go.textContent = sv?.G ? 'Jatka purkamista' : 'Aloita työvuoro'; $('help').textContent = touch ? 'Vasen peukalo kävelee, oikea katsoo.' : 'WASD liiku, hiiri katso ja käytä laitetta, E tartu ja heitä, välilyönti hyppy, B kauppa.';
-    go.onclick = () => { Snd.init(); $('title').hidden = true; $('hud').hidden = false; playing = true; if (sv?.v) { earn(sv.v); G.sold += sv.n; UI.toast(`Yövuoro myi irtoromusi: +${fmt(sv.v)}`); progress(); } if (G.con.length < 3) newContracts(); setTool(sv?.tool && lv(sv.tool) ? sv.tool : 'torch'); UI.tut(G.tut || 1); UI.shown = G.money; respawn(); };
+    addEventListener('resize', resize); for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, () => { $('bFull').classList.toggle('on', fsOn()); resize(); }); $('turn').hidden = $('bTurn').hidden = !touch; bindInput(); requestAnimationFrame(frame); go.disabled = false; go.textContent = sv?.G ? 'Jatka purkamista' : 'Aloita työvuoro'; $('help').textContent = touch ? 'Vasen peukalo kävelee, oikea katsoo.' : 'WASD liiku, hiiri katso ja käytä laitetta, E tartu ja heitä, välilyönti hyppy, B kauppa.';
+    go.onclick = () => { Snd.init(); if (touch) goFull(); $('title').hidden = true; $('hud').hidden = false; playing = true; if (sv?.v) { earn(sv.v); G.sold += sv.n; UI.toast(`Yövuoro myi irtoromusi: +${fmt(sv.v)}`); progress(); } if (G.con.length < 3) newContracts(); setTool(sv?.tool && lv(sv.tool) ? sv.tool : 'torch'); UI.tut(G.tut || 1); UI.shown = G.money; respawn(); };
   } catch (e) { console.error(e); go.textContent = 'Laite ei tue 3D-grafiikkaa (WebGL)'; }
 }
 boot();
