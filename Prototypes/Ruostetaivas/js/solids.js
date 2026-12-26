@@ -53,27 +53,46 @@ function splitSolid(s, n, d, m = 3, t = -99) {
   if (P.length > 2) { A.push({ p: P.slice().reverse(), n: nn, d: -d, m, t }); B.push({ p: P, n: n.slice(), d, m, t }); }
   return [{ f: A }, { f: B, cap: P }];
 }
-// One burned stretch: from p0 to p1 on the surface, reaching `D` metres along `dir`, in plane (n, d).
-function cutSolids(list, op, hooks) {
-  const { p0, p1, dir, D, n, d } = op, u = nrm(sub(p1, p0)), e = op.ext ?? .1, a = sub(sub(p0, mul(u, e)), mul(dir, .5)), b = sub(add(p1, mul(u, e)), mul(dir, .5)), Q = [a, b, add(b, mul(dir, D + .5)), add(a, mul(dir, D + .5))], q = { lo: [0, 1, 2].map(k => Math.min(...Q.map(p => p[k])) - .05), hi: [0, 1, 2].map(k => Math.max(...Q.map(p => p[k])) + .05) };
-  const touched = new Set(), born = []; let burned = 0;
-  for (const s of list) {
-    if (!bbHit(s, q, 0)) continue; let P = Q; for (const f of s.f) { P = clipPoly(P, mul(f.n, -1), -f.d - .04); if (P.length < 3) break; } if (P.length < 3 || polyA(P) < 1e-4) continue;
-    touched.add(s); let mx = -1e9, mn = 1e9; for (const f of s.f) for (const p of f.p) { const x = dot(p, n) - d; if (x > mx) mx = x; if (x < mn) mn = x; } if (mx < .06 || mn > -.06) continue;
-    const [A, B] = splitSolid(s, n, d, 3, op.t ?? -99); if (!A || !B) continue; const mk = (r) => finish({ ...s, id: ++SID, f: r.f, j: new Set(), deco: [], blk: null }), x = mk(A), y = mk(B);
-    for (const j of [...s.j]) { unjoin(j); const o = j.a === s ? j.b : j.a, fp = [], bp = []; for (const p of j.polys) { const r = clipPoly(p, n, d), t = clipPoly(p, mul(n, -1), -d); if (r.length > 2 && polyA(r) > 1e-3) fp.push(r); if (t.length > 2 && polyA(t) > 1e-3) bp.push(t); } if (fp.length) joint(x, o, fp, j.n); if (bp.length) joint(y, o, bp, j.n); }
-    if (B.cap && B.cap.length > 2) joint(x, y, [B.cap], n); touched.delete(s); touched.add(x); touched.add(y); born.push([s, x, y]);
-  }
-  const lo = dot(a, u), hi = dot(b, u), z0 = dot(a, dir), z1 = z0 + D + .5, H = [[u, hi], [mul(u, -1), -lo], [dir, z1], [mul(dir, -1), -z0]], seen = new Set();
-  for (const s of touched) for (const j of [...s.j]) { if (seen.has(j)) continue; seen.add(j); if (Math.abs(dot(j.n, n)) < .98 || Math.abs(dot(mid(j.polys[0]), n) - d) > .14) continue; const out = []; for (let p of j.polys) for (const [hn, hd] of H) { const o = clipPoly(p, hn, hd); if (o.length > 2 && polyA(o) > 2e-3) out.push(o); p = clipPoly(p, mul(hn, -1), -hd); if (p.length < 3) break; } let A = 0; for (const p of out) A += polyA(p); burned += j.A - A; if (A < .003) unjoin(j); else { j.polys = out; j.A = A; } }
-  for (const [s, x, y] of born) hooks?.split(s, x, y); return { touched, born, burned };
+// Divide one solid and hand its contact patches to the halves, which stay glued along the new face.
+function splitJoined(s, n, d, t, hooks) {
+  let mx = -1e9, mn = 1e9; for (const f of s.f) for (const p of f.p) { const x = dot(p, n) - d; if (x > mx) mx = x; if (x < mn) mn = x; } if (mx < .012) return [null, s]; if (mn > -.012) return [s, null];
+  const [A, B] = splitSolid(s, n, d, 3, t); if (!A || !B) return [A && s, B && s]; const mk = (r) => finish({ ...s, o: s.o ?? s.id, id: ++SID, f: r.f, j: new Set(), deco: [] }), x = mk(A), y = mk(B), nn = mul(n, -1);
+  for (const j of [...s.j]) { unjoin(j); const o = j.a === s ? j.b : j.a, fp = [], bp = []; for (const p of j.polys) { const r = clipPoly(p, n, d), q = clipPoly(p, nn, -d); if (r.length > 2 && polyA(r) > 1e-3) fp.push(r); if (q.length > 2 && polyA(q) > 1e-3) bp.push(q); } if (fp.length) joint(x, o, fp, j.n); if (bp.length) joint(y, o, bp, j.n); }
+  if (B.cap && B.cap.length > 2) joint(x, y, [B.cap], n); hooks.split(s, x, y, n, d); return [x, y];
 }
+// One burned stretch: from p0 to p1 on the surface, reaching `D` metres along `dir`, in plane (n, d).
+// The torch really removes a slot of width 2w; whatever lies in line with the slot but outside the burn stays.
+function cutSolids(list, op, hooks) {
+  const { p0, p1, dir, D, n, d } = op, w = op.w ?? .035, t = op.t ?? -99, u = nrm(sub(p1, p0)), e = op.ext ?? .1, a = sub(sub(p0, mul(u, e)), mul(dir, .5)), b = sub(add(p1, mul(u, e)), mul(dir, .5)), Q = [a, b, add(b, mul(dir, D + .5)), add(a, mul(dir, D + .5))], q = { lo: [0, 1, 2].map(k => Math.min(...Q.map(p => p[k])) - .05), hi: [0, 1, 2].map(k => Math.max(...Q.map(p => p[k])) + .05) };
+  const touched = new Set(), lo = dot(a, u), hi = dot(b, u), z1 = dot(a, dir) + D + .5; let burned = 0;
+  for (const s of list.slice()) {
+    if (!bbHit(s, q, 0)) continue; let P = Q; for (const f of s.f) { P = clipPoly(P, mul(f.n, -1), -f.d - w); if (P.length < 3) break; } if (P.length < 3 || polyA(P) < 1e-4) continue;
+    let m, r; const keep = (x) => { if (x) touched.add(x); }; for (const j of s.j) touched.add(j.a === s ? j.b : j.a);
+    [r, m] = splitJoined(s, n, d + w, t, hooks); keep(r); if (!m) continue; [m, r] = splitJoined(m, n, d - w, t, hooks); keep(r); if (!m) continue;
+    for (const [pn, pd] of [[u, lo], [mul(u, -1), -hi], [mul(dir, -1), -z1]]) { [m, r] = splitJoined(m, pn, pd, t, hooks); keep(r); if (!m) break; }
+    if (m) { burned += m.v; for (const j of [...m.j]) unjoin(j); touched.delete(m); hooks.burn(m); }
+  } return { touched, burned };
+}
+// Halves of one original plate that again form a convex whole are fused back, so repeated cutting stays cheap.
+function hullPoly(pts, n) { // ordered outline of coplanar points, or null if they are not in convex position
+  const c = mid(pts), u = nrm(Math.abs(n[1]) < .9 ? cross(n, [0, 1, 0]) : cross(n, [1, 0, 0])), w = cross(n, u), Q = pts.map(p => { const q = sub(p, c); return [dot(q, u), dot(q, w), p]; }).sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (L) => { const h = []; for (const q of L) { while (h.length > 1) { const a = h[h.length - 2], b = h[h.length - 1], ex = q[0] - a[0], ey = q[1] - a[1]; if (((b[0] - a[0]) * ey - (b[1] - a[1]) * ex) * -1 > -2e-4 * (Math.hypot(ex, ey) || 1)) h.pop(); else break; } h.push(q); } h.pop(); return h; };
+  return half(Q).concat(half(Q.slice().reverse())).map(q => q[2]);
+}
+function fusePolys(L, n) { for (let i = 0; i < L.length; i++) for (let k = i + 1; k < L.length; k++) { const h = hullPoly(L[i].concat(L[k]), n), a = polyA(L[i]) + polyA(L[k]); if (h.length > 2 && Math.abs(polyA(h) - a) < 2e-3 * a + 1e-5) { L[i] = h; L.splice(k, 1); k = i; } } return L; }
+function fuse(x, y, j) {
+  const n = j.a === x ? j.n : mul(j.n, -1); let fx, fy; for (const f of x.f) if (Math.abs(dot(f.n, n)) > .9999 && (!fx || Math.abs(dot(f.p[0], n) - dot(j.polys[0][0], n)) < Math.abs(dot(fx.p[0], n) - dot(j.polys[0][0], n)))) fx = f; if (!fx) return null; for (const f of y.f) if (dot(f.n, fx.n) < -.9999 && Math.abs(f.d + fx.d) < 1e-3) fy = f; if (!fy) return null;
+  const A = polyA(fx.p); if (Math.abs(A - polyA(fy.p)) > .003 * A + 1e-4 || Math.abs(A - j.A) > .01 * A + 1e-4) return null; const T = 6e-4, inside = (a, b, skip) => a.f.every(f => f.p.every(p => b.f.every(g => g === skip || dot(g.n, p) < g.d + T))); if (!inside(x, y, fy) || !inside(y, x, fx)) return null;
+  const F = [], left = y.f.filter(f => f !== fy); for (const f of x.f) { if (f === fx) continue; const i = left.findIndex(g => dot(g.n, f.n) > .99999 && Math.abs(g.d - f.d) < T * 2); if (i < 0) { F.push(f); continue; } const g = left.splice(i, 1)[0]; if (g.m !== f.m) return null; const p = hullPoly(f.p.concat(g.p), f.n); if (p.length < 3) return null; if (dot(polyN(p), f.n) < 0) p.reverse(); F.push({ p, n: f.n, d: f.d, m: f.m, t: Math.max(f.t, g.t) }); }
+  const z = finish({ ...x, id: ++SID, f: F.concat(left), j: new Set(), deco: x.deco.concat(y.deco) }); if (Math.abs(z.v - x.v - y.v) > .004 * z.v + 1e-4) return null;
+  const by = new Map(); for (const s of [x, y]) for (const k of [...s.j]) { unjoin(k); const o = k.a === s ? k.b : k.a; if (o === x || o === y) continue; const e = by.get(o); if (e && Math.abs(dot(e.n, k.n)) > .999) e.p.push(...k.polys); else if (e) joint(z, o, k.polys, k.n); else by.set(o, { p: k.polys.slice(), n: k.n }); } for (const [o, e] of by) joint(z, o, fusePolys(e.p, e.n), e.n); return z;
+}
+function fuseAll(seed, hooks) { const q = [...seed], dead = new Set(); while (q.length) { const x = q.pop(); if (dead.has(x) || x.o == null) continue; for (const j of x.j) { const y = j.a === x ? j.b : j.a; if (y.o !== x.o) continue; const z = fuse(x, y, j); if (!z) continue; dead.add(x); dead.add(y); hooks.fuse(x, y, z); q.push(z); break; } } }
 // Components that no longer hold. `anchored(s)` marks solids fixed to the ground; strength in t/m2.
-function findLoose(S, anchored, strength) {
+function findLoose(S, anchored, strength, only, maxM = 1e9) {
   const out = []; for (const thr of [.0, .12, .5, 1.6]) {
     const seen = new Set(out.flat()), comps = []; for (const s of S) { if (seen.has(s)) continue; const c = [s]; seen.add(s); let anc = false, M = 0; for (let i = 0; i < c.length; i++) { const x = c[i]; if (anchored(x)) anc = true; M += x.v * x.rho; for (const j of x.j) if (j.A > thr) { const o = j.a === x ? j.b : j.a; if (!seen.has(o)) { seen.add(o); c.push(o); } } } comps.push({ c, anc, M }); }
-    if (comps.length < 2) continue; const main = comps.some(c => c.anc) ? null : comps.reduce((a, b) => a.M > b.M ? a : b);
-    for (const k of comps) { if (k.anc || k === main) continue; const set = new Set(k.c); let A = 0; const cut = []; for (const x of k.c) for (const j of x.j) { const o = j.a === x ? j.b : j.a; if (!set.has(o)) { A += j.A; cut.push(j); } } if (A < .02 || A * strength < k.M) { cut.forEach(unjoin); out.push(k.c); } }
+    if (comps.length < 2) continue; const main = comps.reduce((a, b) => a.M > b.M ? a : b); // whatever is cut clean off is loose, even when it rests on the ground
+    for (const k of comps) { if ((k.anc && thr > 0) || k === main || (anchored.held && (k.c.some(anchored.held) || (thr > 0 && k.M > 60))) || k.M > maxM || (only && !k.c.some(x => only.has(x)))) continue; const set = new Set(k.c); let A = 0; const cut = []; for (const x of k.c) for (const j of x.j) { const o = j.a === x ? j.b : j.a; if (!set.has(o)) { A += j.A; cut.push(j); } } if (A < .02 || A * strength < k.M) { cut.forEach(unjoin); out.push(k.c); } }
   } return out;
 }
 // A patch of plating cut free on every side also lets go of the frames behind it.
