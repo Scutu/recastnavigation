@@ -91,8 +91,8 @@ function fuseAll(seed, hooks) { const q = [...seed], dead = new Set(); while (q.
 function findLoose(S, anchored, strength, only, maxM = 1e9) {
   const out = []; for (const thr of [.0, .12, .5, 1.6]) {
     const seen = new Set(out.flat()), comps = []; for (const s of S) { if (seen.has(s)) continue; const c = [s]; seen.add(s); let anc = false, M = 0; for (let i = 0; i < c.length; i++) { const x = c[i]; if (anchored(x)) anc = true; M += x.v * x.rho; for (const j of x.j) if (j.A > thr) { const o = j.a === x ? j.b : j.a; if (!seen.has(o)) { seen.add(o); c.push(o); } } } comps.push({ c, anc, M }); }
-    if (comps.length < 2) continue; const main = comps.some(c => c.anc) ? null : comps.reduce((a, b) => a.M > b.M ? a : b);
-    for (const k of comps) { if (k.anc || k === main || k.M > maxM || (only && !k.c.some(x => only.has(x)))) continue; const set = new Set(k.c); let A = 0; const cut = []; for (const x of k.c) for (const j of x.j) { const o = j.a === x ? j.b : j.a; if (!set.has(o)) { A += j.A; cut.push(j); } } if (A < .02 || A * strength < k.M) { cut.forEach(unjoin); out.push(k.c); } }
+    if (comps.length < 2) continue; const main = comps.reduce((a, b) => a.M > b.M ? a : b); // whatever is cut clean off is loose, even when it rests on the ground
+    for (const k of comps) { if ((k.anc && thr > 0) || k === main || k.M > maxM || (only && !k.c.some(x => only.has(x)))) continue; const set = new Set(k.c); let A = 0; const cut = []; for (const x of k.c) for (const j of x.j) { const o = j.a === x ? j.b : j.a; if (!set.has(o)) { A += j.A; cut.push(j); } } if (A < .02 || A * strength < k.M) { cut.forEach(unjoin); out.push(k.c); } }
   } return out;
 }
 // A patch of plating cut free on every side also lets go of the frames behind it.

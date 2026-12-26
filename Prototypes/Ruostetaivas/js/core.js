@@ -134,7 +134,7 @@ function makeLayers() {
   return bakeLayers([[hull, 1.7], [windows, 1.7], [inner, 1.9], [cut, 1.6], [engine, 1.5], [mach, 1.7], [mud, 1.5], [slab, 1.7], [fine, 1.4]]);
 }
 // ---- dusk: an overcast lid with one open strip of light on the horizon ----
-const uT = { value: 0 }, uFlash = { value: 0 }, uNoise = { value: null }, uLA = { value: null }, uLB = { value: null }, uWet = { value: 1 };
+const uT = { value: 0 }, uFlash = { value: 0 }, uNoise = { value: null }, uLA = { value: null }, uLB = { value: null }, uWet = { value: 1 }, uHull = { value: new THREE.Vector4(0, 1, 0, 0) }; // uHull: ship x, scale, how closed the hull still is
 const SUN = new V3(.80, .30, .52).normalize();
 const AIR = `
 const vec2 SUNH=vec2(.8384,.5450);
@@ -176,7 +176,7 @@ function skyMesh() { const m = new THREE.Mesh(new THREE.SphereGeometry(3000, 40,
 function uber(ground) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: !ground, roughness: 1, metalness: 1 }); if (ground) m.defines = { ...m.defines, GROUND: 1 };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uLA, uLB, uT, uWet, uNoise });
+    Object.assign(sh.uniforms, { uLA, uLB, uT, uWet, uNoise, uHull });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
 attribute vec2 aL;varying vec2 vL;varying vec2 vUW;varying vec3 vWP;varying vec3 vWN;`).replace('#include <project_vertex>', `#include <project_vertex>
 vec4 wq=vec4(transformed,1.);vec3 wn=objectNormal;
@@ -185,9 +185,10 @@ wq=instanceMatrix*wq;wn=mat3(instanceMatrix)*wn;
 #endif
 vWP=(modelMatrix*wq).xyz;vWN=mat3(modelMatrix)*wn;vL=aL;vUW=uv;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-precision highp sampler2DArray;uniform sampler2DArray uLA,uLB;uniform sampler2D uNoise;uniform float uT,uWet;varying vec2 vL;varying vec2 vUW;varying vec3 vWP;varying vec3 vWN;
+precision highp sampler2DArray;uniform sampler2DArray uLA,uLB;uniform sampler2D uNoise;uniform float uT,uWet;uniform vec4 uHull;varying vec2 vL;varying vec2 vUW;varying vec3 vWP;varying vec3 vWN;
 vec4 tA,tB;vec2 pn;float puddle;
 vec3 bumpN(vec3 N,vec2 n){vec3 p=dFdx(vViewPosition),q=dFdy(vViewPosition);vec2 a=dFdx(vUW),b=dFdy(vUW);vec3 u=cross(N,p),w=cross(q,N);vec3 T=w*a.x+u*b.x,B=w*a.y+u*b.y;float k=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-20));return normalize(N-(T*k*n.x+B*k*n.y)*-1.);}
+float indoor(vec3 p,vec3 n){vec3 q=vec3(abs(p.x-uHull.x),p.y+.35,p.z)/uHull.y;float s=q.z<-75.?mix(24.,33.,clamp((q.z+130.)/45.,0.,1.)):q.z<-15.?33.:mix(32.,21.,clamp((q.z+15.)/90.,0.,1.));float v=q.y/s-.5,w=(v<-.1?.62+(v+.5)*.95:1.-(v+.1)/.52*.4)*s-1.;float a=smoothstep(0.,3.,w-q.x)*smoothstep(.42,.38,v)*smoothstep(-131.,-128.,q.z)*smoothstep(75.,73.,q.z)*step(0.,q.y);return a*uHull.z;}
 vec2 ripple(vec2 p){vec2 r=vec2(0.);for(int k=0;k<2;k++){vec2 q=p+float(k)*vec2(.37,.71),c=floor(q),f=fract(q)-.5;float h=fract(sin(dot(c,vec2(12.9,78.2))+float(k)*3.)*4375.5),t=fract(uT*1.3+h);vec2 o=f-(vec2(fract(h*57.),fract(h*91.))-.5)*.5;float d=length(o);r+=o/max(d,.01)*sin(clamp((d-t*.5)*46.,-3.14,3.14))*(1.-t)*smoothstep(.5,.2,d);}return r;}`)
       .replace('#include <map_fragment>', `float lay=min(vL.x,7.);
 #ifdef GROUND
@@ -202,7 +203,7 @@ diffuseColor.rgb*=alb;`).replace('#include <color_fragment>', `vec3 vc=vec3(1.);
 #ifndef GROUND
 vc=vColor.rgb*vColor.rgb*3.1;
 #endif
-diffuseColor.rgb*=vL.x>8.5?vec3(.1):vc;float up=clamp(normalize(vWN).y,0.,1.);float wet=uWet*(.35+.65*up);diffuseColor.rgb*=1.-.42*wet;
+diffuseColor.rgb*=vL.x>8.5?vec3(.1):vc;float up=clamp(normalize(vWN).y,0.,1.);float wet=uWet*(.35+.65*up)*(1.-.8*indoor(vWP,vWN));diffuseColor.rgb*=1.-.42*wet;
 puddle=0.;
 #ifdef GROUND
 {float pw=texture2D(uNoise,vWP.xz*.019).r*.62+texture2D(uNoise,vWP.xz*.11).r*.22+(1.-tA.g)*.2;puddle=smoothstep(.50,.585,pw);diffuseColor.rgb*=mix(1.,.28,puddle);}
@@ -217,7 +218,8 @@ normal=bumpN(normal,pn);`)
       .replace('#include <emissivemap_fragment>', `vec3 em=vec3(0.);em+=tA.rgb*tA.rgb*tB.a*2.6*step(.5,abs(vL.x-3.));
 if(vL.x>8.5)em=vc*3.2;
 if(vL.y>-90.){float a=max(uT-vL.y,0.),h=exp(-a*.16)*(.75+dA.g*.6);em+=vec3(6.5,1.55,.22)*pow(h,2.2)+vec3(3.,2.,1.1)*pow(h,9.);}
-totalEmissiveRadiance+=em;`);
+totalEmissiveRadiance+=em;`).replace('#include <aomap_fragment>', `#include <aomap_fragment>
+float ind=1.-.90*indoor(vWP,vWN);reflectedLight.indirectDiffuse*=ind;reflectedLight.indirectSpecular*=ind;`);
   };
   m.customProgramCacheKey = () => 'uber' + !!ground; m.envMapIntensity = 1; return m;
 }

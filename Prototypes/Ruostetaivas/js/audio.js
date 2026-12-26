@@ -27,6 +27,7 @@ const Snd = {
   pad(c) { const g = c.createGain(), f = c.createBiquadFilter(), l = c.createOscillator(), lg = c.createGain(); f.type = 'lowpass'; f.frequency.value = 240; l.frequency.value = .045; lg.gain.value = 110; l.connect(lg).connect(f.frequency); l.start(); for (const [h, d] of [[43.65, -4], [65.4, 5], [87.3, -7], [103.8, 6]]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = h; o.detune.value = d; const v = c.createGain(); v.gain.value = .2; o.connect(v).connect(f); o.start(); } g.gain.value = .11; f.connect(g).connect(this.out); this.loops.pad = g; },
   thunder(delay) { if (!this.ctx || !this.on) return; setTimeout(() => { this.noise(4.2, .34, 'lowpass', 420, 45); this.tone(48, 2.6, .22, 'sine', 24); }, delay * 1000); },
   pa() { if (!this.gate('pa', 300)) return; this.tone(620, .12, .09, 'square', 620); this.tone(465, .2, .09, 'square', 465, .13); },
+  alarm() { if (!this.gate('alarm', 1500)) return; for (let i = 0; i < 3; i++) { this.tone(520, .28, .16, 'sawtooth', 780, i * .5); this.tone(780, .2, .12, 'sawtooth', 520, i * .5 + .28); } },
   zap() { if (!this.gate('zap', 80)) return; this.tone(1900, .35, .16, 'sawtooth', 90); this.noise(.4, .3, 'highpass', 2500, 500); },
   fan() { if (!this.gate('fan', 400)) return;[98, 146.8, 196, 293.7, 392].forEach((f, i) => { this.tone(f, 1.6, .11, 'sawtooth', f, i * .13); this.tone(f * 2, 1.2, .06, 'triangle', f * 2, i * .13); }); },
 };
