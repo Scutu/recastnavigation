@@ -28,6 +28,10 @@ const Snd = {
   thunder(delay) { if (!this.ctx || !this.on) return; setTimeout(() => { this.noise(4.2, .34, 'lowpass', 420, 45); this.tone(48, 2.6, .22, 'sine', 24); }, delay * 1000); },
   pa() { if (!this.gate('pa', 300)) return; this.tone(620, .12, .09, 'square', 620); this.tone(465, .2, .09, 'square', 465, .13); },
   alarm() { if (!this.gate('alarm', 1500)) return; for (let i = 0; i < 3; i++) { this.tone(520, .28, .16, 'sawtooth', 780, i * .5); this.tone(780, .2, .12, 'sawtooth', 520, i * .5 + .28); } },
+  siren() { if (!this.gate('sir2', 1200)) return; this.tone(290, 1.3, .15, 'sawtooth', 560); this.tone(292, 1.3, .1, 'square', 566); this.tone(560, 1.2, .13, 'sawtooth', 285, 1.25); },
+  beep(n) { if (!this.gate('beep', 200)) return; this.tone(n > 1 ? 740 : 1110, .28, .22, 'square', n > 1 ? 740 : 1110); },
+  groan() { if (!this.gate('groan', 1600)) return; for (const [f, d, v] of [[46, 3.4, .3], [69, 2.8, .16], [121, 2.1, .08], [183, 1.6, .05]]) this.tone(f, d, v, 'sawtooth', f * (.62 + Math.random() * .2)); this.noise(2.6, .16, 'bandpass', 240, 90); },
+  quake(e) { if (!this.gate('quake', 700)) return; this.tone(70, 2.6, .95 * e, 'sine', 19); this.tone(41, 3.6, .7 * e, 'triangle', 18, .06); this.noise(4.5, .85 * e, 'lowpass', 1100, 40); for (let i = 0; i < 7; i++) this.tone(120 + Math.random() * 420, .5 + Math.random(), .07 * e, 'triangle', 60, .25 + i * .22 + Math.random() * .2); },
   zap() { if (!this.gate('zap', 80)) return; this.tone(1900, .35, .16, 'sawtooth', 90); this.noise(.4, .3, 'highpass', 2500, 500); },
   fan() { if (!this.gate('fan', 400)) return;[98, 146.8, 196, 293.7, 392].forEach((f, i) => { this.tone(f, 1.6, .11, 'sawtooth', f, i * .13); this.tone(f * 2, 1.2, .06, 'triangle', f * 2, i * .13); }); },
 };

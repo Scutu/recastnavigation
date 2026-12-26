@@ -5,6 +5,7 @@ Selaimessa toimiva prototyyppi: yöjuna, sateinen purkukenttä ja satojen metrie
 - `js/solids.js`: leikkausgeometria. Alus on joukko toisiinsa hitsattuja kiinteitä kappaleita. Liekki poistaa materiaalia, joten viillon kohdalle jää oikea rako. Suljettu muoto irtoaa aina: tarvittaessa liekki puree syvemmälle. Pala irtoaa, kun mikään liitos ei enää kanna sitä, ja pysyy sen jälkeen ehjänä.
 - `js/hull.js`: alukset (`SHIPS`, `buildHull`): runko maassa, hangaarit, käytävät, kannet, rampit ja irrotettavat osat (`pt`). `farHull` tekee taustan hylyt.
 - `js/crew.js`: terveys, tajuttomuus, putoavan romun vahingot, räjähdykset, happomyrsky, vuorokiintiö ja työkaverit.
+- `js/fell.js`: suuri kaato. `Load` laskee, kuinka paino kulkee saumoja pitkin maahan ja mikä pettää missäkin järjestyksessä, `Props` on Tunkin tuet ja `Fell` sireeni, vaara-alue, laukaisu, kaatuminen ja palkkio.
 - `js/vehicles.js`: Magneetti 4, Haukka ja leikkausviivan esikatselu (`Trace`).
 - `js/core.js`: tekstuurit, taivas, usva, runkomateriaali ja kuvan jälkikäsittely.
 - `js/world.js`: kenttä, sulatto, kierrätys, ensiapu, juna, taustan hylyt ja työmaat, nostaja-alukset, sade ja salamat.
